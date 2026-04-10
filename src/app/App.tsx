@@ -77,6 +77,8 @@ export default function App() {
   const [settingsTab, setSettingsTab] = useState<'theme' | 'profile'>('theme');
   const [firstTimeHint, setFirstTimeHint] = useState(true);
   const [eventTimerStarted, setEventTimerStarted] = useState(false); // 🎯 新增：事件计时器是否已启动
+  const [usedEventIds, setUsedEventIds] = useState<string[]>([]); // 🎯 新增：已触发的事件ID列表
+  const [eventCount, setEventCount] = useState(0); // 🎯 新增：事件触发次数
   
   const [stats, setStats] = useState<CatStats>({
     mood: 20,
@@ -145,15 +147,27 @@ export default function App() {
       // 如果已经有事件弹窗在显示，不触发新事件
       if (showEvent) return;
       
-      const event = getRandomEvent(currentScene, hiddenStats);
+      // 🎯 检查是否已经完成5次事件
+      if (eventCount >= 5) {
+        // 触发结局判定
+        calculateEnding();
+        return;
+      }
+      
+      const event = getRandomEvent(currentScene, hiddenStats, usedEventIds);
       if (event) {
         setCurrentEvent(event);
         setShowEvent(true);
+        setUsedEventIds(prev => [...prev, event.id]);
+        setEventCount(prev => prev + 1);
+      } else {
+        // 没有可用事件了，直接触发结局
+        calculateEnding();
       }
     }, 10000); // 10秒触发一次
 
     return () => clearInterval(interval);
-  }, [eventsPaused, eventTimerStarted, showEvent, currentScene, hiddenStats]); // 🎯 添加 eventTimerStarted 依赖
+  }, [eventsPaused, eventTimerStarted, showEvent, currentScene, hiddenStats, usedEventIds, eventCount]); // 🎯 添加 eventCount 依赖
 
   // 🎯 亲密度警告检测
   useEffect(() => {
@@ -230,12 +244,49 @@ export default function App() {
     setEventsPaused(true);
     setShowAchievement(true);
     
-    if (endingType === '离家出走') {
-      setAchievementText({
-        title: '💔 Game Over',
-        desc: '菠萝包离家出走了...\n你成为了没有猫的野人',
-        icon: '💔'
-      });
+    switch (endingType) {
+      case '离家出走':
+        setAchievementText({
+          title: '💔 Game Over',
+          desc: '菠萝包离家出走了...\\n你成为了没有猫的野人',
+          icon: '💔'
+        });
+        break;
+      case '完美结局':
+        setAchievementText({
+          title: '🎉 完美结局',
+          desc: '菠萝包和你成为了最佳搭档！\\n这就是理想的猫猫生活～',
+          icon: '🌟'
+        });
+        break;
+      case '智力不足':
+        setAchievementText({
+          title: '😅 智力不足',
+          desc: '菠萝包变成了憨憨猫\\n只会吃饭睡觉晒太阳',
+          icon: '😴'
+        });
+        break;
+      case '野性过强':
+        setAchievementText({
+          title: '🐯 野性觉醒',
+          desc: '菠萝包觉醒了野性本能\\n回归大自然了',
+          icon: '🌲'
+        });
+        break;
+      case '依赖度过高':
+        setAchievementText({
+          title: '🤝 依赖结局',
+          desc: '菠萝包完全离不开你\\n你们粘在一起了',
+          icon: '💕'
+        });
+        break;
+      case '好奇心不足':
+        setAchievementText({
+          title: '😑 佛系猫',
+          desc: '菠萝包对什么都不感兴趣\\n成为了一只佛系猫',
+          icon: '🧘'
+        });
+        break;
     }
     
     // 3秒后提供重新开始选项
@@ -244,6 +295,24 @@ export default function App() {
         window.location.reload();
       }
     }, 3000);
+  };
+
+  // 🎯 结局判定
+  const calculateEnding = () => {
+    // 根据隐藏属性值判断结局
+    if (hiddenStats.intimacy < 20) {
+      triggerEnding('离家出走');
+    } else if (hiddenStats.intelligence < 20) {
+      triggerEnding('智力不足');
+    } else if (hiddenStats.wildness > 80) {
+      triggerEnding('野性过强');
+    } else if (hiddenStats.dependency > 80) {
+      triggerEnding('依赖度过高');
+    } else if (hiddenStats.curiosity < 20) {
+      triggerEnding('好奇心不足');
+    } else {
+      triggerEnding('完美结局');
+    }
   };
 
   // 控制洗碗按钮显示
@@ -502,7 +571,7 @@ export default function App() {
 
         {/* 体重显示 - 右上角 */}
         <motion.div 
-          className="absolute top-24 right-4 z-10 bg-white/90 dark:bg-gray-800/90 backdrop-blur-md rounded-2xl px-4 py-2 shadow-lg"
+          className="absolute top-32 right-4 z-10 bg-white/90 dark:bg-gray-800/90 backdrop-blur-md rounded-2xl px-4 py-2 shadow-lg"
           initial={{ opacity: 0, x: 20 }}
           animate={{ opacity: 1, x: 0 }}
           transition={{ delay: 0.3 }}
@@ -514,9 +583,9 @@ export default function App() {
           </div>
         </motion.div>
 
-        {/* 🎯 暂停按钮 - 独立在体重下方 */}
+        {/* 🎯 暂停按钮 - 在体重下方，间距拉大 */}
         <motion.div
-          className="absolute top-[190px] right-4 z-[60]"
+          className="absolute top-[220px] right-4 z-[60]"
           initial={{ opacity: 0, x: 20 }}
           animate={{ opacity: 1, x: 0 }}
           transition={{ delay: 0.4 }}
@@ -539,9 +608,9 @@ export default function App() {
           </div>
         </motion.div>
 
-        {/* 🎯 场景切换按钮 - 在暂停按钮下方 */}
+        {/* 🎯 场景切换按钮 - 在暂停按钮下方，间距拉大 */}
         <motion.div
-          className="absolute top-[260px] right-4 z-[60]"
+          className="absolute top-[308px] right-4 z-[60]"
           initial={{ opacity: 0, x: 20 }}
           animate={{ opacity: 1, x: 0 }}
           transition={{ delay: 0.5 }}
@@ -902,7 +971,7 @@ export default function App() {
                 // 🎯 关闭引导后启动事件计时器
                 setEventTimerStarted(true);
               }}
-              className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[90] bg-white/95 dark:bg-gray-800/95 backdrop-blur-xl rounded-2xl px-8 py-6 shadow-2xl cursor-pointer"
+              className="absolute top-1/3 left-1/2 -translate-x-1/2 z-[90] bg-white/95 dark:bg-gray-800/95 backdrop-blur-xl rounded-2xl px-8 py-6 shadow-2xl cursor-pointer"
             >
               <div className="text-center">
                 <div className="text-5xl mb-3">🐱</div>
