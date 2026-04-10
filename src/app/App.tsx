@@ -72,10 +72,11 @@ export default function App() {
   // 🎯 新增：事件系统
   const [showEvent, setShowEvent] = useState(false);
   const [currentEvent, setCurrentEvent] = useState<GameEvent | null>(null);
-  const [eventsPaused, setEventsPaused] = useState(true); // 初始为暂停状态
+  const [eventsPaused, setEventsPaused] = useState(false); // 初始为运行状态
   const [showIntimacyWarning, setShowIntimacyWarning] = useState(false);
   const [settingsTab, setSettingsTab] = useState<'theme' | 'profile'>('theme');
   const [firstTimeHint, setFirstTimeHint] = useState(true);
+  const [eventTimerStarted, setEventTimerStarted] = useState(false); // 🎯 新增：事件计时器是否已启动
   
   const [stats, setStats] = useState<CatStats>({
     mood: 20,
@@ -138,7 +139,7 @@ export default function App() {
 
   // 🎯 事件触发系统 - 每10秒触发一次
   useEffect(() => {
-    if (eventsPaused) return;
+    if (eventsPaused || !eventTimerStarted) return; // 🎯 只有在计时器启动后才触发
     
     const interval = setInterval(() => {
       // 如果已经有事件弹窗在显示，不触发新事件
@@ -152,7 +153,7 @@ export default function App() {
     }, 10000); // 10秒触发一次
 
     return () => clearInterval(interval);
-  }, [eventsPaused, showEvent, currentScene, hiddenStats]);
+  }, [eventsPaused, eventTimerStarted, showEvent, currentScene, hiddenStats]); // 🎯 添加 eventTimerStarted 依赖
 
   // 🎯 亲密度警告检测
   useEffect(() => {
@@ -305,9 +306,9 @@ export default function App() {
         break;
       
       case 'food':
-        // 1分钟冷却
-        if (now - lastFoodTime < 60000) { // 60秒 = 1分钟
-          showMessage('粮还有很多呢～');
+        // 30秒冷却
+        if (now - lastFoodTime < 30000) { // 30秒 = 半分钟
+          showMessage('半分钟后才可以加粮哦～');
           return;
         }
         setCatState('drinking');
@@ -333,9 +334,9 @@ export default function App() {
         break;
       
       case 'treat':
-        // 24小时冷却
-        if (now - lastTreatTime < 86400000) {
-          showMessage('今天已经吃过冻干啦～');
+        // 1分钟冷却
+        if (now - lastTreatTime < 60000) { // 60秒 = 1分钟
+          showMessage('一分钟后才可以喂冻干哦～');
           return;
         }
         setCatState('eating-treat');
@@ -451,18 +452,21 @@ export default function App() {
 
   // 获取当前背景
   const getCurrentBackground = (): React.CSSProperties => {
+    // 场景优先级最高
+    if (currentScene) {
+      const scene = scenes[currentScene];
+      return {
+        backgroundImage: scene.bg ? `url(${scene.bg})` : scene.gradient,
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+      };
+    }
+    // 没有场景时才应用主题模式
     if (themeMode === 'dark') {
       return { backgroundImage: 'linear-gradient(to bottom, #1a1a2e, #16213e)' };
     }
-    if (!currentScene) {
-      return { backgroundColor: '#ffffff' }; // 初始纯白，未选场景
-    }
-    const scene = scenes[currentScene];
-    return {
-      backgroundImage: scene.bg ? `url(${scene.bg})` : scene.gradient,
-      backgroundSize: 'cover',
-      backgroundPosition: 'center',
-    };
+    // 默认白色背景
+    return { backgroundColor: '#ffffff' };
   };
 
   return (
@@ -491,9 +495,9 @@ export default function App() {
         
         {/* Stats rings - 左上角竖向排列 */}
         <div className="absolute top-24 left-4 z-10 flex flex-col gap-3">
-          <CircularProgress value={stats.mood} label="心情" emoji="😊" color="purple" textColor={currentScene && (['indoor', 'meeting', 'cooking'] as SceneType[]).includes(currentScene) && themeMode === 'light' ? 'black' : 'white'} />
-          <CircularProgress value={stats.clean} label="清洁" emoji="✨" color="blue" textColor={currentScene && (['indoor', 'meeting', 'cooking'] as SceneType[]).includes(currentScene) && themeMode === 'light' ? 'black' : 'white'} />
-          <CircularProgress value={stats.full} label="饱腹" emoji="🍽️" color="green" textColor={currentScene && (['indoor', 'meeting', 'cooking'] as SceneType[]).includes(currentScene) && themeMode === 'light' ? 'black' : 'white'} />
+          <CircularProgress value={stats.mood} label="心情" emoji="😊" color="purple" textColor={!currentScene ? 'black' : currentScene && (['indoor', 'meeting', 'cooking'] as SceneType[]).includes(currentScene) && themeMode === 'light' ? 'black' : 'white'} />
+          <CircularProgress value={stats.clean} label="清洁" emoji="✨" color="blue" textColor={!currentScene ? 'black' : currentScene && (['indoor', 'meeting', 'cooking'] as SceneType[]).includes(currentScene) && themeMode === 'light' ? 'black' : 'white'} />
+          <CircularProgress value={stats.full} label="饱腹" emoji="🍽️" color="green" textColor={!currentScene ? 'black' : currentScene && (['indoor', 'meeting', 'cooking'] as SceneType[]).includes(currentScene) && themeMode === 'light' ? 'black' : 'white'} />
         </div>
 
         {/* 体重显示 - 右上角 */}
@@ -602,72 +606,72 @@ export default function App() {
               mood={stats.mood}
             />
           </div>
+        </div>
 
-          {/* Action buttons */}
-          <div className="px-6 pb-16 space-y-5">
-            {/* First row */}
-            <div className="flex justify-center gap-3">
-              <div className="flex flex-col items-center gap-2">
-                <AnimatePresence>
-                  {showBowlClean && (
-                    <motion.div
-                      initial={{ scale: 0, opacity: 0, y: 10 }}
-                      animate={{ scale: 1, opacity: 1, y: 0 }}
-                      exit={{ scale: 0, opacity: 0, y: 10 }}
-                      transition={{ duration: 0.3 }}
-                    >
-                      <ActionButton 
-                        icon={<WashBowlIcon />} 
-                        onClick={() => handleAction('bowl-clean')}
-                        label="洗碗"
-                      />
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-                <ActionButton 
-                  icon={<WaterIcon />} 
-                  onClick={() => handleAction('water')}
-                  label="加水"
-                />
-              </div>
-              
+        {/* Action buttons - 移到主内容区域外面！*/}
+        <div className="absolute bottom-32 left-0 right-0 px-6 space-y-2 z-20">
+          {/* First row */}
+          <div className="flex justify-center gap-3">
+            <div className="flex flex-col items-center gap-2">
+              <AnimatePresence>
+                {showBowlClean && (
+                  <motion.div
+                    initial={{ scale: 0, opacity: 0, y: 10 }}
+                    animate={{ scale: 1, opacity: 1, y: 0 }}
+                    exit={{ scale: 0, opacity: 0, y: 10 }}
+                    transition={{ duration: 0.3 }}
+                  >
+                    <ActionButton 
+                      icon={<WashBowlIcon />} 
+                      onClick={() => handleAction('bowl-clean')}
+                      label="洗碗"
+                    />
+                  </motion.div>
+                )}
+              </AnimatePresence>
               <ActionButton 
-                icon={<FoodBowlIcon />} 
-                onClick={() => handleAction('food')}
-                label="加粮"
-              />
-              
-              <ActionButton 
-                icon={<ShovelIcon />} 
-                onClick={() => handleAction('clean-litter')}
-                label="铲屎"
-              />
-
-              <ActionButton 
-                icon={<TreatIcon />} 
-                onClick={() => handleAction('treat')}
-                label="冻干"
+                icon={<WaterIcon />} 
+                onClick={() => handleAction('water')}
+                label="加水"
               />
             </div>
+            
+            <ActionButton 
+              icon={<FoodBowlIcon />} 
+              onClick={() => handleAction('food')}
+              label="加粮"
+            />
+            
+            <ActionButton 
+              icon={<ShovelIcon />} 
+              onClick={() => handleAction('clean-litter')}
+              label="铲屎"
+            />
 
-            {/* Second row */}
-            <div className="flex justify-center gap-3">
-              <ActionButton 
-                icon={<HandIcon />} 
-                onClick={() => handleAction('pet')}
-                label="抚摸"
-              />
-              <ActionButton 
-                icon={<BallIcon />} 
-                onClick={() => handleAction('play')}
-                label="玩耍"
-              />
-              <ActionButton 
-                icon={<BathIcon />} 
-                onClick={() => handleAction('bath')}
-                label="洗澡"
-              />
-            </div>
+            <ActionButton 
+              icon={<TreatIcon />} 
+              onClick={() => handleAction('treat')}
+              label="冻干"
+            />
+          </div>
+
+          {/* Second row */}
+          <div className="flex justify-center gap-3">
+            <ActionButton 
+              icon={<HandIcon />} 
+              onClick={() => handleAction('pet')}
+              label="抚摸"
+            />
+            <ActionButton 
+              icon={<BallIcon />} 
+              onClick={() => handleAction('play')}
+              label="玩耍"
+            />
+            <ActionButton 
+              icon={<BathIcon />} 
+              onClick={() => handleAction('bath')}
+              label="洗澡"
+            />
           </div>
         </div>
 
@@ -893,7 +897,11 @@ export default function App() {
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.9 }}
               transition={{ duration: 0.5, ease: [0.4, 0, 0.2, 1] }}
-              onClick={() => setFirstTimeHint(false)}
+              onClick={() => {
+                setFirstTimeHint(false);
+                // 🎯 关闭引导后启动事件计时器
+                setEventTimerStarted(true);
+              }}
               className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[90] bg-white/95 dark:bg-gray-800/95 backdrop-blur-xl rounded-2xl px-8 py-6 shadow-2xl cursor-pointer"
             >
               <div className="text-center">
@@ -901,6 +909,9 @@ export default function App() {
                 <h3 className="text-xl font-semibold text-gray-900 dark:text-white mb-2">
                   你获得了一只菠萝包～
                 </h3>
+                <p className="text-sm text-gray-600 dark:text-gray-300 mb-1">
+                  请选择喜欢的场景～
+                </p>
                 <p className="text-xs text-gray-500 dark:text-gray-400">
                   点击任意处开始
                 </p>
